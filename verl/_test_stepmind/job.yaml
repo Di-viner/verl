@@ -1,0 +1,11 @@
+IMAGE=hub.i.basemind.com/stepmind/megatron-step:test-optimus-3.13.2.post1-stepccl-0.0.4.post5-vllm-0.8.5.post19-20251030-1444836
+JOB_NAME=test-stepmind-$(date +%s)
+
+rjob submit \
+  --charged-group=step4_alignment --private-machine=group \
+  --gpu 8 --cpu 100 --memory 1000000 \
+  --replica=1 --gang-start=True \
+  --name=$JOB_NAME \
+  --image=$IMAGE \
+  -- \
+  bash test.sh
