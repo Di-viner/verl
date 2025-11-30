@@ -2,7 +2,7 @@ rjob submit \
     --charged-group=step4_alignment --private-machine=group \
     --gpu 4 --cpu 100 --memory 400000 \
     --gang-start=True --host-network=True --replica=1 \
-    --name="generation-test1" \
+    --name="generation-test3" \
     --mount=juicefs+s3://oss.i.shaipower.com/wsy:/mnt/jfs-wusiye \
     -e DISTRIBUTED_JOB=true \
     -e STEP_ONE_CODE_HOME=/mnt/jfs-wusiye/verl \

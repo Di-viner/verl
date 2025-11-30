@@ -29,10 +29,32 @@ from tqdm import tqdm
 from verl.trainer.ppo.reward import get_custom_reward_fn
 from verl.utils.fs import copy_to_local
 
+from verl.utils.reward_score import default_compute_score
+import multiprocessing
+from functools import partial
+
 
 @ray.remote
 def process_item(config, data_source, response_lst, reward_data):
     reward_fn = get_custom_reward_fn(config)
+
+    if reward_fn is None:
+        sandbox_config = config.reward_model.get("sandbox_fusion")
+        sandbox_url = sandbox_config.get("url") if sandbox_config else None
+        memory_limit_mb = sandbox_config.get("memory_limit_mb", 1024) if sandbox_config else 1024
+        if sandbox_url:
+            sandbox_manager = multiprocessing.Manager()
+            # Create a semaphore to control concurrent access to the sandbox
+            _concurrent_semaphore = sandbox_manager.Semaphore(sandbox_config.get("max_concurrent", 64))
+            reward_fn = partial(
+                default_compute_score,
+                sandbox_fusion_url=sandbox_url,
+                concurrent_semaphore=_concurrent_semaphore,
+                memory_limit_mb=memory_limit_mb,
+            )
+        else:
+            reward_fn = default_compute_score
+    
     ground_truth = reward_data["ground_truth"]
     score_lst = [reward_fn(data_source, r, ground_truth) for r in response_lst]
     return data_source, np.mean(score_lst)
@@ -49,8 +71,25 @@ def main(config):
     total = len(dataset)
 
     # Initialize Ray
+    # if not ray.is_initialized():
+    #     ray.init(**OmegaConf.to_container(config.ray_kwargs.get("ray_init", {})))
     if not ray.is_initialized():
-        ray.init(**OmegaConf.to_container(config.ray_kwargs.get("ray_init", {})))
+        # this is for local ray cluster
+        default_runtime_env = {"env_vars": {"TOKENIZERS_PARALLELISM": "true", "NCCL_DEBUG": "WARN"}}
+        ray_init_kwargs = config.ray_kwargs.get("ray_init", {})
+        runtime_env_kwargs = ray_init_kwargs.get("runtime_env", {})
+
+        if config.ray_kwargs.get("enable_debug", True):
+            default_runtime_env["env_vars"]["RAY_DEBUG_POST_MORTEM"] = "1"
+            print(f"enable debug mode")
+
+        runtime_env = OmegaConf.merge(default_runtime_env, runtime_env_kwargs)
+        ray_init_kwargs = OmegaConf.create({**ray_init_kwargs, "runtime_env": runtime_env})
+        print(f"ray init kwargs: {ray_init_kwargs}")
+        ray.init(**OmegaConf.to_container(ray_init_kwargs))
+
+    if config.ray_kwargs.get("enable_debug", True):
+        breakpoint()
 
     # evaluate test_score based on data source
     data_source_reward = defaultdict(list)

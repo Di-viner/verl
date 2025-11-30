@@ -51,6 +51,11 @@ def run_generation(config) -> None:
         default_runtime_env = {"env_vars": {"TOKENIZERS_PARALLELISM": "true", "NCCL_DEBUG": "WARN"}}
         ray_init_kwargs = config.ray_kwargs.get("ray_init", {})
         runtime_env_kwargs = ray_init_kwargs.get("runtime_env", {})
+
+        if config.ray_kwargs.get("enable_debug", False):
+            default_runtime_env["env_vars"]["RAY_DEBUG_POST_MORTEM"] = "1"
+            print(f"enable debug mode")
+
         runtime_env = OmegaConf.merge(default_runtime_env, runtime_env_kwargs)
         ray_init_kwargs = OmegaConf.create({**ray_init_kwargs, "runtime_env": runtime_env})
         print(f"ray init kwargs: {ray_init_kwargs}")
@@ -61,6 +66,9 @@ def run_generation(config) -> None:
 
 @ray.remote(num_cpus=1)
 def main_task(config):
+    if config.ray_kwargs.get("enable_debug", False):
+        breakpoint()
+        
     pprint(OmegaConf.to_container(config, resolve=True))  # resolve=True will eval symbol values
     OmegaConf.resolve(config)
 
